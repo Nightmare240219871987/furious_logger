@@ -167,4 +167,4 @@ File save operations are synchronized to prevent simultaneous writes from compet
 
 This project is licensed under the terms of the license specified in the repository.
 
-See the `LICENSE` file for details.
+See the `LICENSE-MIT` and `LICENSE-APACHE` file for details.
