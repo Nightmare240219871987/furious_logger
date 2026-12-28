@@ -41,6 +41,8 @@ pub struct Logger {
     ///
     /// The handle is used to manage the thread and wait for its termination.
     autosave_handle: Option<JoinHandle<()>>,
+    /// represents a bool that decide to color the terminal.
+    colored: bool,
 }
 
 impl Logger {
@@ -67,6 +69,7 @@ impl Logger {
             location.line(),
             location.column(),
             location.file(),
+            logger.colored,
         );
 
         logger.buffer.push(LogMessage {
@@ -125,6 +128,7 @@ impl Logger {
                     e.line,
                     e.column,
                     e.file.as_str(),
+                    false,
                 ));
                 content.push('\n');
             }
@@ -186,6 +190,16 @@ impl Logger {
         Ok(())
     }
 
+    ///
+    pub fn set_colored(colored: bool) {
+        let logger = Logger::get_instance();
+        let mut logger = match logger.write() {
+            Ok(guard) => guard,
+            Err(_) => return,
+        };
+        logger.colored = colored;
+    }
+
     /// Formats a log entry into a human-readable string.
     ///
     /// The output contains the timestamp, log level, source location
@@ -197,29 +211,55 @@ impl Logger {
         line: u32,
         column: u32,
         file: &str,
+        colored: bool,
     ) -> String {
         match log_content {
             Some(LogContent::Message(message)) => {
-                format!("{} [{}] {}", timestamp, log_level.as_str(), message)
+                if colored {
+                    format!("{} [{}] {}", timestamp, log_level.as_colored_str(), message)
+                } else {
+                    format!("{} [{}] {}", timestamp, log_level.as_str(), message)
+                }
             }
             Some(LogContent::Error(err)) => {
-                format!(
-                    "{} [{}] {} {}:{} in {}",
-                    timestamp,
-                    log_level.as_str(),
-                    err,
-                    line,
-                    column,
-                    file,
-                )
+                if colored {
+                    format!(
+                        "{} [{}] {} {}:{} in {}",
+                        timestamp,
+                        log_level.as_colored_str(),
+                        err,
+                        line,
+                        column,
+                        file,
+                    )
+                } else {
+                    format!(
+                        "{} [{}] {} {}:{} in {}",
+                        timestamp,
+                        log_level.as_str(),
+                        err,
+                        line,
+                        column,
+                        file,
+                    )
+                }
             }
             None => {
-                format!(
-                    "{} [{}] {}",
-                    timestamp,
-                    LogLevel::Error.as_str(),
-                    "No content delivered."
-                )
+                if colored {
+                    format!(
+                        "{} [{}] {}",
+                        timestamp,
+                        LogLevel::Error.as_colored_str(),
+                        "No content delivered."
+                    )
+                } else {
+                    format!(
+                        "{} [{}] {}",
+                        timestamp,
+                        LogLevel::Error.as_str(),
+                        "No content delivered."
+                    )
+                }
             }
         }
     }
@@ -333,8 +373,89 @@ impl Logger {
                     autosave: false,
                     filename: "main.log".to_string(),
                     autosave_handle: None,
+                    colored: false,
                 }))
             })
             .clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_log_format_info() {
+        let result = Logger::log_format(
+            "2026-12-28 22:29:54.574388",
+            &LogLevel::Info,
+            Some(&LogContent::Message(
+                "Das hier ist eine Information.".to_string(),
+            )),
+            0,
+            0,
+            "src/main.rs",
+            false,
+        );
+
+        assert_eq!(
+            result,
+            "2026-12-28 22:29:54.574388 [INFO] Das hier ist eine Information."
+        );
+    }
+
+    #[test]
+    fn test_log_format_colored() {
+        let levels = [
+            (LogLevel::Info, "\x1B[94mINFO\x1B[0m"),
+            (LogLevel::Warning, "\x1B[93mWARN\x1B[0m"),
+            (LogLevel::Error, "\x1B[91mERROR\x1B[0m"),
+            (LogLevel::Debug, "\x1B[90mDEBUG\x1B[0m"),
+            (LogLevel::Tracing, "\x1B[92mTRACE\x1B[0m"),
+        ];
+
+        for (level, expected_level) in levels {
+            let result = Logger::log_format(
+                "2026-12-28 22:29:54.574388",
+                &level,
+                Some(&LogContent::Message("Test".to_string())),
+                0,
+                0,
+                "src/main.rs",
+                true,
+            );
+
+            let expected = format!("2026-12-28 22:29:54.574388 [{}] Test", expected_level);
+
+            assert_eq!(result, expected);
+        }
+    }
+
+    #[test]
+    fn test_log_format_without_color() {
+        let levels = [
+            (LogLevel::Info, "INFO"),
+            (LogLevel::Warning, "WARN"),
+            (LogLevel::Error, "ERROR"),
+            (LogLevel::Debug, "DEBUG"),
+            (LogLevel::Tracing, "TRACE"),
+        ];
+
+        for (level, expected_level) in levels {
+            let result = Logger::log_format(
+                "2026-12-28 22:29:54.574388",
+                &level,
+                Some(&LogContent::Message("Test".to_string())),
+                0,
+                0,
+                "src/main.rs",
+                false,
+            );
+
+            let expected = format!("2026-12-28 22:29:54.574388 [{}] Test", expected_level);
+
+            assert_eq!(result, expected);
+            assert!(!result.contains('\x1B'));
+        }
     }
 }
