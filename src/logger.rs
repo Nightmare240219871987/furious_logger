@@ -137,7 +137,7 @@ impl Logger {
         match result {
             Ok(()) => (),
             Err(err) => {
-                println!("Logfile konnte nicht geschrieben werden. {err}");
+                println!("Cannot write the logfile: {err}");
                 let logger = Logger::get_instance();
                 let mut logger = match logger.write() {
                     Ok(guard) => guard,
@@ -218,7 +218,7 @@ impl Logger {
                     "{} [{}] {}",
                     timestamp,
                     LogLevel::Error.as_str(),
-                    "dem Logger wurde kein Inhalt mitgegeben."
+                    "No content delivered."
                 )
             }
         }
