@@ -1,10 +1,13 @@
+
 [package]
 name = "furious_logger"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.85"
 license = "MIT OR Apache-2.0"
 description = "A lightweight, thread-safe logging library for Rust applications."
 readme = "README.md"
+repository = "https://github.com/Nightmare240219871987/furious_logger"
 keywords = ["logging", "logger", "thread-safe"]
 categories = ["development-tools::debugging"]
 

@@ -1,20 +1,24 @@
+
 # Furious Logger
 
 A lightweight, thread-safe logging library for Rust applications.
 
-Furious Logger provides a simple logging interface with console output, buffered file logging and optional automatic saving. The logger initializes itself on first use, so no manual initialization or configuration is required.
+Furious Logger provides a simple logging interface with console output, buffered file logging and optional automatic saving.
+
+The logger initializes itself on first use. No manual initialization is required.
 
 ## Features
 
-- **Simple API:** Start logging immediately without manual initialization.
-- **Multiple log levels:** Info, Warning, Error, Debug and Tracing.
-- **Console output:** Log entries are printed directly to the console.
-- **Buffered file logging:** Log entries are stored temporarily and can be written to a file.
-- **Error logging:** Supports standard Rust error objects.
-- **Automatic timestamps:** Every log entry receives a timestamp.
-- **Source location:** Error entries include the source file, line and column.
-- **Thread-safe:** Shared logger instance with synchronized access.
-- **Optional autosave:** Automatically saves buffered entries at configurable intervals.
+- Simple API without manual initialization.
+- Five log levels: Info, Warning, Error, Debug and Tracing.
+- Console output.
+- Buffered file logging.
+- Support for standard Rust error objects.
+- Automatic timestamps.
+- Source location information for error entries.
+- Thread-safe global logger instance.
+- Configurable log file name.
+- Optional periodic autosave.
 
 ## Installation
 
@@ -27,7 +31,7 @@ furious_logger = "0.1.0"
 
 ## Quick Start
 
-Furious Logger is ready to use immediately. No initialization is necessary.
+Furious Logger is ready to use immediately.
 
 ```rust
 use furious_logger::{LogContent, LogLevel, Logger};
@@ -89,22 +93,20 @@ fn main() {
 }
 ```
 
-Error entries include the source code location from which `Logger::log()` was called.
+Error entries include the source file, line and column from which the logger was called.
 
 ## File Logging
 
 Log entries are stored in an internal buffer before being written to a file.
 
+The default log file is:
+
+`main.log`
+
 To save the buffer manually:
 
 ```rust
 Logger::save_buffer();
-```
-
-The default log file is:
-
-```text
-main.log
 ```
 
 You can change the filename:
@@ -119,9 +121,9 @@ If a file operation fails, the buffered entries are restored so they can be save
 
 ## Optional Autosave
 
-Automatic saving is an optional feature.
+Automatic saving is an optional feature and is disabled by default.
 
-The default autosave interval is 300 seconds (5 minutes), but autosave is disabled by default.
+The default autosave interval is 300 seconds (5 minutes).
 
 To enable autosave:
 
@@ -130,7 +132,9 @@ Logger::set_interval(60);
 Logger::start_autosave();
 ```
 
-This example configures an interval of 60 seconds.
+This configures an interval of 60 seconds.
+
+The autosave thread performs a save when started and then repeats after each configured interval.
 
 To stop autosave:
 
@@ -138,13 +142,11 @@ To stop autosave:
 Logger::stop_autosave();
 ```
 
-The autosave thread waits for its current execution cycle to finish before terminating.
+Stopping autosave waits for the current sleep cycle to finish. It does not force an additional final save. Use `Logger::save_buffer()` afterward if pending entries need to be written immediately.
 
-Manual saving through `Logger::save_buffer()` remains available independently of autosave.
+Manual saving remains available independently of autosave.
 
 ## Default Configuration
-
-The logger is automatically initialized on first use with the following settings:
 
 | Setting | Default value |
 |---|---|
@@ -159,12 +161,15 @@ No additional configuration is required to start logging.
 
 Furious Logger uses a globally shared logger instance protected by synchronization primitives.
 
-This allows multiple threads to access the logger safely.
+Multiple threads can access the logger safely.
 
 File save operations are synchronized to prevent simultaneous writes from competing with each other.
 
 ## License
 
-This project is licensed under the terms of the license specified in the repository.
+Furious Logger is dual-licensed under the terms of:
 
-See the `LICENSE-MIT` and `LICENSE-APACHE` file for details.
+- [MIT License](LICENSE-MIT)
+- [Apache License, Version 2.0](LICENSE-APACHE)
+
+You may choose either license.

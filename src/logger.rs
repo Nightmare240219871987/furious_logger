@@ -22,7 +22,10 @@ static LOGGER: OnceLock<Arc<RwLock<Logger>>> = OnceLock::new();
 ///
 /// Ensures that multiple threads cannot write to the log file
 /// simultaneously.
-static MUTEX: Mutex<()> = Mutex::new(());
+static FILE_OPERATION_CONTROL: Mutex<()> = Mutex::new(());
+
+/// Synchronizes autosave thread lifecycle operations.
+static AUTOSAVE_CONTROL: Mutex<()> = Mutex::new(());
 
 /// Provides logging functionality and manages log entries.
 pub struct Logger {
@@ -87,7 +90,7 @@ impl Logger {
     /// If writing fails, the buffered entries are restored so they can
     /// be saved again later.
     pub fn save_buffer() {
-        let _saveguard = match MUTEX.lock() {
+        let _saveguard = match FILE_OPERATION_CONTROL.lock() {
             Ok(guard) => guard,
             Err(_) => return,
         };
@@ -259,52 +262,43 @@ impl Logger {
     /// Calling this method while the autosave thread is already running
     /// does not start another thread.
     pub fn start_autosave() {
+        let _control = match AUTOSAVE_CONTROL.lock() {
+            Ok(guard) => guard,
+            Err(_) => return,
+        };
+
         let logger = Logger::get_instance();
         let mut logger = match logger.write() {
             Ok(guard) => guard,
             Err(_) => return,
         };
 
-        if logger.autosave_handle.is_none() {
-            logger.autosave = true;
-            logger.autosave_handle = Some(thread::spawn(|| {
-                Logger::autosave_thread();
-            }));
-        } else {
-            let handle = std::mem::take(&mut logger.autosave_handle);
-            drop(logger);
-            if let Some(hnd) = handle {
-                if hnd.is_finished() {
-                    let res = hnd.join();
-                    match res {
-                        Ok(_) => (),
-                        Err(err) => println!("der Autosave-Thread ist gepaniced : {:?}", err),
-                    }
-                    let logger = Logger::get_instance();
-                    let mut logger = match logger.write() {
-                        Ok(guard) => guard,
-                        Err(_) => return,
-                    };
-                    logger.autosave = true;
-                    logger.autosave_handle = Some(thread::spawn(|| {
-                        Logger::autosave_thread();
-                    }));
-                } else {
-                    let logger = Logger::get_instance();
-                    let mut logger = match logger.write() {
-                        Ok(guard) => guard,
-                        Err(_) => return,
-                    };
-                    logger.autosave_handle = Some(hnd);
-                }
+        if let Some(handle) = logger.autosave_handle.take() {
+            if !handle.is_finished() {
+                logger.autosave_handle = Some(handle);
+                return;
+            }
+
+            if let Err(err) = handle.join() {
+                println!("Autosave thread panicked: {:?}", err);
             }
         }
+
+        logger.autosave = true;
+        logger.autosave_handle = Some(thread::spawn(|| {
+            Logger::autosave_thread();
+        }));
     }
 
     /// Stops the autosave thread and waits for it to finish.
     ///
     /// The thread completes its current execution cycle before terminating.
     pub fn stop_autosave() {
+        let _control = match AUTOSAVE_CONTROL.lock() {
+            Ok(guard) => guard,
+            Err(_) => return,
+        };
+
         let logger = Logger::get_instance();
         let mut logger = match logger.write() {
             Ok(guard) => guard,
@@ -313,14 +307,13 @@ impl Logger {
 
         logger.autosave = false;
         let handle = std::mem::take(&mut logger.autosave_handle);
-        drop(logger);
-        let handle = match handle {
-            Some(handle) => handle,
-            None => return,
-        };
 
-        if let Err(err) = handle.join() {
-            println!("Autosave-Thread ist abgestürzt: {:?}", err);
+        drop(logger);
+
+        if let Some(handle) = handle {
+            if let Err(err) = handle.join() {
+                println!("Autosave thread panicked: {:?}", err);
+            }
         }
     }
 
