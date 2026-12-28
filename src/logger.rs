@@ -173,13 +173,17 @@ impl Logger {
     /// * `intervall_secs` - The interval in seconds.
     ///
     /// The default interval is 300 seconds.
-    pub fn set_interval(interval_secs: u64) {
+    pub fn set_interval(interval_secs: u64) -> Result<(), &'static str> {
+        if interval_secs == 0 {
+            return Err("The autosave interval must be greater than zero.");
+        }
         let logger = Logger::get_instance();
         let mut logger = match logger.write() {
             Ok(guard) => guard,
-            Err(_) => return,
+            Err(_) => return Err("Failed to acquire logger write lock."),
         };
         logger.interval = Duration::from_secs(interval_secs);
+        Ok(())
     }
 
     /// Formats a log entry into a human-readable string.
